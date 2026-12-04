@@ -162,7 +162,26 @@ curl -X POST http://<IP>:8080/api/alerts/test \
 | 通知不发 | `.env` 是否被容器读到（`--env-file`），`config.yaml` 里 `enabled: true`；看容器日志里的 `notify` 行 |
 | Deploy 卡在 scp | `REMOTE_HOST`/`SSH_PRIVATE_KEY` 是否为这台新机；GitHub Actions 出口 IP 是否被防火墙拦截 |
 
-## 7. 之后升级 HTTPS（可选）
+## 7. 之后升级 HTTPS（可选，演示机已做）
 
-装 Caddy 或给 Nginx 加证书后，把端口从 8080 切成 80/443，并把防火墙同步放行；
-域名解析到这台机即可。境内机房若改用大陆地域，绑域名前需要 ICP 备案。
+演示机用的是「不买域名也有 HTTPS」的取巧办法：`sslip.io` 会把 IP 反解成主机名
+（`47.76.32.149` → `47-76-32-149.sslip.io`），Caddy 直接对这个主机名申请 Let's Encrypt 证书，
+再用 `reverse_proxy` 转发给 8080 上的 Nginx：
+
+```bash
+apt-get install -y caddy
+cat > /etc/caddy/Caddyfile <<'CFG'
+47-76-32-149.sslip.io {
+    encode gzip
+    reverse_proxy 127.0.0.1:8080
+}
+CFG
+systemctl restart caddy      # 首次启动会自动完成 http-01 验证并签证书
+```
+
+想换成自己的域名（比如 `demo.example.com`），把 Caddyfile 第一行改成该域名、
+在 DNS 加一条 A 记录指向本机、重载 Caddy 即可：
+
+- 域名走 **Cloudflare** 时，记录先设为 **DNS only（灰云）**，等证书签下来再按需开小黄云；
+- 境内机房若改用大陆地域，绑域名前需要 ICP 备案。
+

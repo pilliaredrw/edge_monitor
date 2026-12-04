@@ -150,9 +150,10 @@ alerts:
 > 想先搭一台免备案的演示机？见 [docs/DEPLOY-DEMO.md](docs/DEPLOY-DEMO.md)（阿里云轻量香港
 > 2 核 2G，`deploy/setup.sh` 一键装 Docker + Nginx，浏览器直接访问 `http://<IP>:8080`）。
 
-**正在跑的演示环境**：<http://47.76.32.149:8080>（阿里云轻量 · 中国香港 · 2C2G/40G · Ubuntu 24.04，
-演示机自己既是聚合端也是唯一节点，`push main` 会自动更新）。这台机是临时的、按月计费，
-不保证长期在线；想要自己的实例，照 [docs/DEPLOY-DEMO.md](docs/DEPLOY-DEMO.md) 走一遍即可。
+**正在跑的演示环境**：<https://47-76-32-149.sslip.io>（阿里云轻量 · 中国香港 · 2C2G/40G · Ubuntu 24.04，
+演示机自己既是聚合端也是唯一节点，`push main` 会自动更新；`http://47.76.32.149:8080` 仍可用）。
+HTTPS 由 Caddy 自动申请 Let's Encrypt 证书，域名用 `sslip.io` 把 IP 反解成主机名，不需要自己买域名。
+这台机是临时的、按月计费，不保证长期在线；想要自己的实例，照 [docs/DEPLOY-DEMO.md](docs/DEPLOY-DEMO.md) 走一遍即可。
 
 需要在仓库 Secrets 中配置：
 
