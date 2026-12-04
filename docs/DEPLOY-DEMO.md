@@ -52,7 +52,8 @@ global:
 nodes:
   - id: demo-self
     name: "演示机"
-    url: "http://127.0.0.1:8000"
+    # 探针与聚合端同在一个 docker 网络（edge-net）里，容器内用服务名互访
+    url: "http://edge-agent:8000"
 
 alerts:
   enabled: true
@@ -94,14 +95,28 @@ chmod 600 .env
 演示机上没有 Agent 时，先把 `nodes` 里的 `demo-self` 换成你本机（Windows）的探针地址，
 或暂时删掉该节点——页面会显示 0 节点，属正常。
 
+想让演示机自己也出现在面板里，就在同一台机器上再起一个探针容器（见 4. 的手动步骤），
+`edge-agent` 与 `edge-aggregator-run` 都接入 `edge-net` 网络，聚合端按服务名访问即可。
+
 ## 4. 部署
+
+两个容器跑在同一台机上：`edge-agent`（探针，8000，只在 docker 内网）+
+`edge-aggregator-run`（聚合端，9000，只监听回环）+ Nginx（8080 对外）。
 
 - **手动第一次**（推荐，先把环境跑通）：
 
 ```bash
+# 探针：仓库根目录为构建上下文（dockerfile 里 COPY agent/ ...）
+cd /opt/edge_agent
+docker build -f agent/dockerfile -t edge-monitor-agent:2.0.0 .
+docker network create edge-net 2>/dev/null || true
+docker run -d --name edge-agent --network edge-net --restart unless-stopped \
+  -e AGENT_TOKEN=<随机串> edge-monitor-agent:2.0.0
+
+# 聚合端
 cd /opt/edge_manager
 docker build -t edge-aggregator .
-docker run -d --name edge-aggregator-run --restart unless-stopped \
+docker run -d --name edge-aggregator-run --network edge-net --restart unless-stopped \
   -p 127.0.0.1:9000:9000 \
   --env-file .env \
   -v /opt/edge_manager/config.yaml:/app/config.yaml \
@@ -111,6 +126,9 @@ docker run -d --name edge-aggregator-run --restart unless-stopped \
 cd dash/frontend && npm ci && npm run build
 scp -r dist/* root@<IP>:/var/www/edge_monitor/
 ```
+
+> 注意：聚合端容器里的 `127.0.0.1` 是容器自身，探针地址必须写
+> `http://edge-agent:8000`（同一 docker 网络的服务名），否则会出现 `ConnectError`。
 
 - **之后交给 CI**：在 GitHub 仓库 Settings → Secrets 中更新：
 

@@ -59,7 +59,18 @@ jobs:
           target: "/opt/edge_manager"
           strip_components: 2 # 去掉 dash/backend/ 两层路径
 
-      # 4. 远端重建并重启容器（通知渠道密钥走服务器上的 .env，不进 GitHub Secrets）
+      # 4. 探针（agent）源码同步到服务器，保留 agent/ 前缀，便于作为构建上下文
+      - name: Deploy Agent to Server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.REMOTE_HOST }}
+          username: ${{ secrets.REMOTE_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          source: "agent/**"
+          target: "/opt/edge_agent"
+          strip_components: 0
+
+      # 5. 远端重建并重启两个容器（通知渠道密钥走服务器上的 .env，不进 GitHub Secrets）
       - name: SSH Remote Command
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -68,16 +79,32 @@ jobs:
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           script: |
             set -e
+            TOKEN="${{ secrets.AGENT_TOKEN }}"
+
+            # 探针容器：只在内网 docker 网络里监听 8000，不发布到公网
+            cd /opt/edge_agent
+            docker build -f agent/dockerfile -t edge-monitor-agent:2.0.0 .
+            docker stop edge-agent || true
+            docker rm edge-agent || true
+            docker network create edge-net 2>/dev/null || true
+            docker run -d --name edge-agent --network edge-net --restart unless-stopped \
+              -e AGENT_TOKEN="$TOKEN" \
+              edge-monitor-agent:2.0.0
+
+            # 聚合端容器：只监听回环，外网由 Nginx 8080 反代 /api
             cd /opt/edge_manager
             docker build -t edge-aggregator .
             docker stop edge-aggregator-run || true
             docker rm edge-aggregator-run || true
             ENV_FILE=""
             if [ -f .env ]; then ENV_FILE="--env-file .env"; fi
-            # 只监听回环，外网由 Nginx 8080 反代 /api（deploy/nginx.edge-monitor.conf）
-            docker run -d --name edge-aggregator-run --restart unless-stopped \
+            docker run -d --name edge-aggregator-run --network edge-net --restart unless-stopped \
               -p 127.0.0.1:9000:9000 \
-              -e AGENT_TOKEN="${{ secrets.AGENT_TOKEN }}" \
+              -e AGENT_TOKEN="$TOKEN" \
               $ENV_FILE \
               -v /opt/edge_manager/config.yaml:/app/config.yaml \
               edge-aggregator
+
+            # 探针就绪后再触发一次巡检，避免首次拉取 502
+            sleep 5
+            docker ps --format '{{.Names}} {{.Status}}'
