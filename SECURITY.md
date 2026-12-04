@@ -4,43 +4,47 @@
 
 v2 之前的历史提交中存在两类敏感信息，已在本地用
 [git-filter-repo](https://github.com/newren/git-filter-repo) 重写**全部 8 个提交**并强推到
-GitHub：
+GitHub。
 
-| 类型 | 旧值（已失效/已替换） | 新值 |
-| --- | --- | --- |
-| 真实公网 IP | `198.51.100.10`、`198.51.100.11` | `198.51.100.10`、`198.51.100.11`（RFC 5737 文档地址段） |
-| 示例密钥 | `REDACTED-SECRET` | `REDACTED-SECRET` |
+> 为避免二次扩散，本文档**不再重复列出**原始 IP 与密钥的具体值；如需核对，请查阅仓库
+> 维护者本机保存的替换表（不在仓库内）。
 
-重写方式：
+| 类型 | 处理方式 |
+| --- | --- |
+| 两台 VPS 的公网 IP | 替换为 RFC 5737 文档地址段（`198.51.100.0/24`） |
+| 一处示例密钥 | 替换为 `REDACTED-SECRET` 占位符 |
+
+重写方式（替换表请自行保管，勿入库）：
 
 ```bash
 # 1. 先备份（bundle 含重写前全部历史）
 git bundle create ../edge_monitor-full.bundle --all
 
-# 2. 准备替换表
-cat > replacements.txt <<'EOF'
-198.51.100.10==>198.51.100.10
-198.51.100.11==>198.51.100.11
-REDACTED-SECRET==>REDACTED-SECRET
-EOF
+# 2. 准备替换表（一行一条：旧值==>新值）
+#    切勿把替换表提交到仓库
+git filter-repo --force --replace-text ../replacements.txt
 
-# 3. 重写历史并强推
-git filter-repo --force --replace-text replacements.txt
-git remote add origin https://github.com/pilliaredrw/edge_monitor.git
+# 3. 重写后重新绑定远端并强推
+git remote add origin https://github.com/<owner>/<repo>.git
 git push --force origin main
 ```
 
-验证：`git grep -E '142\.171\.|REDACTED-SECRET' $(git rev-list --all)` 应无输出。
+验证：
+
+```bash
+# 全历史中不应再出现旧 IP / 旧密钥
+git log --all -p | grep -E '<旧IP前缀>|<旧密钥片段>' || echo "clean"
+```
 
 > **注意**：历史重写后所有旧提交哈希都变了。如果有人克隆过旧仓库，需要重新 clone；
 > GitHub 上的 fork 与 PR 引用（如有）不会自动更新。
 
 ## 2. 需要轮换的凭据
 
-以下值曾以明文出现在历史中，即使现在已去敏，也应按「已泄露」处理，立即轮换：
+以下内容曾以明文出现在历史中，即使现在已去敏，也应按「已泄露」处理，立即轮换：
 
-1. 两台 VPS 的 **探针 `AGENT_TOKEN`**（旧值即被 `REDACTED-SECRET` 混淆的那枚）；
-2. 若曾把同一 token 用于 SSH / 面板登录，一并更换；
+1. 两台 VPS 上探针的 `AGENT_TOKEN`（旧值已随历史重写被替换）；
+2. 若同一 token 曾用于 SSH / 面板登录，一并更换；
 3. GitHub Actions Secrets 中的 `AGENT_TOKEN`（更新为新值）。
 
 ## 3. 当前安全实践
