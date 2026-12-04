@@ -80,6 +80,23 @@ def get_disk_info() -> list[dict[str, Any]]:
                 "usage_percent": float(usage.percent),
             }
         )
+
+    # 容器里根分区常常是 overlay，psutil 的 all=False 不会列出来；
+    # 一个分区都没拿到时至少补一条 /，避免面板显示「无磁盘数据」。
+    if not disks:
+        try:
+            usage = psutil.disk_usage("/")
+        except OSError:
+            return disks
+        disks.append(
+            {
+                "mountpoint": "/",
+                "fstype": "rootfs",
+                "total_gb": _gb(usage.total),
+                "used_gb": _gb(usage.used),
+                "usage_percent": float(usage.percent),
+            }
+        )
     return disks
 
 
