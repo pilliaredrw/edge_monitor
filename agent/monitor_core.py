@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import os
 import platform
 import socket
 import time
@@ -58,6 +59,10 @@ def get_disk_info() -> list[dict[str, Any]]:
     disks: list[dict[str, Any]] = []
     for part in psutil.disk_partitions(all=False):
         if part.fstype in _FAKE_FS:
+            continue
+        # 容器里的 /etc/resolv.conf、/etc/hosts 之类是单文件 bind mount，
+        # 会被列成独立「分区」，但它们不是真正的磁盘，跳过。
+        if not os.path.isdir(part.mountpoint):
             continue
         try:
             usage = psutil.disk_usage(part.mountpoint)
