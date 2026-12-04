@@ -25,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # 1. 构建前端（构建产物不进仓库，�?CI 现编译）
+      # 1. 构建前端（构建产物不进仓库，由 CI 现编译）
       - uses: actions/setup-node@v5
         with:
           node-version: "20"
@@ -44,11 +44,12 @@ jobs:
           host: ${{ secrets.REMOTE_HOST }}
           username: ${{ secrets.REMOTE_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
-          source: "dash/frontend/dist/*"
+          source: "dash/frontend/dist/"
           target: "/var/www/edge_monitor"
           strip_components: 3 # 去掉 dash/frontend/dist/ 三层路径
 
-      # 3. 聚合端源码同步到服务�?      - name: Deploy Backend to Server
+      # 3. 聚合端源码同步到服务器（config.yaml / .env 只存在于服务器）
+      - name: Deploy Backend to Server
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.REMOTE_HOST }}
@@ -58,8 +59,8 @@ jobs:
           target: "/opt/edge_manager"
           strip_components: 2 # 去掉 dash/backend/ 两层路径
 
-      # 4. 远端重建并重启容�?      #    说明：config.yaml �?.env 只存在于服务器（已被 .gitignore 忽略），
-      #    通知渠道的密钥通过 --env-file 注入，不经过 GitHub Secrets�?      - name: SSH Remote Command
+      # 4. 远端重建并重启容器（通知渠道密钥走服务器上的 .env，不进 GitHub Secrets）
+      - name: SSH Remote Command
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.REMOTE_HOST }}
