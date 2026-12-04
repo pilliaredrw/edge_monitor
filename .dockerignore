@@ -1,0 +1,13 @@
+.git
+.gitignore
+.venv
+venv
+**/__pycache__
+**/*.pyc
+node_modules
+dash/frontend/dist
+dash/frontend/node_modules
+*.bundle
+config.yaml
+.env
+NOTE.md

@@ -1,0 +1,92 @@
+# Edge Monitor 聚合端配置示例
+# 用法：复制为 config.yaml 后修改。config.yaml 已被 .gitignore 忽略，
+# 所有 ${VAR} 占位符在运行时从环境变量展开，密钥不需要写进文件。
+
+global:
+  interval: 60 # 后台巡检间隔（秒）：即使没人打开页面也会巡检并告警
+  timeout: 5.0 # 单节点请求超时（秒），跨境节点可适当放大
+  auth_token: "${AGENT_TOKEN}" # 全局 agent token，由环境变量或 GitHub Secrets 注入
+
+# 节点清单。id 用于前端定位与告警去重，建议用英文短横线；name 可写中文/emoji。
+nodes:
+  - id: localtest
+    name: 本机测试
+    url: "http://127.0.0.1:8000"
+
+  - id: us-la-01
+    name: "🇺🇸 LA 云主机"
+    url: "http://198.51.100.10:8000"
+    # token: "${US_LA_TOKEN}"   # 可选：节点独立 token，不写则用全局 token
+
+  - id: de-frankfurt-01
+    name: "🇩🇪 法兰克福"
+    url: "http://198.51.100.11:8000"
+
+# 告警规则
+# metric 支持点号路径（cpu.usage_percent / memory.usage_percent / system.uptime_seconds），
+# 以及两个虚拟指标：online（在线=真）、disk.usage_percent（所有分区中的最高使用率）。
+alerts:
+  enabled: true
+  cooldown: 600 # 同一「节点 + 规则」在冷却期内不重复推送，抑制抖动
+  rules:
+    - id: cpu_high
+      name: CPU 使用率过高
+      metric: cpu.usage_percent
+      op: ">"
+      threshold: 85
+      severity: warning
+      consecutive: 2 # 连续命中 2 次才触发
+
+    - id: mem_high
+      name: 内存使用率过高
+      metric: memory.usage_percent
+      op: ">"
+      threshold: 90
+      severity: critical
+      consecutive: 2
+
+    - id: disk_high
+      name: 磁盘使用率过高
+      metric: disk.usage_percent
+      op: ">"
+      threshold: 90
+      severity: critical
+      consecutive: 1
+
+    - id: node_offline
+      name: 节点离线
+      metric: online
+      op: "=="
+      threshold: false
+      severity: critical
+      consecutive: 2 # 连续 2 次拉取失败才判定离线，避免单次网络抖动误报
+
+# 通知渠道：enabled 为 true 即启用，可同时启用多个（同一条告警会群发）
+notifiers:
+  # Telegram Bot：找 @BotFather 建 bot 拿 token，chat_id 可用 @userinfobot 查询
+  telegram:
+    enabled: false
+    bot_token: "${TG_BOT_TOKEN}"
+    chat_id: "${TG_CHAT_ID}"
+
+  # 企业微信机器人（群设置 → 添加机器人 → Webhook 地址），可绑定微信接收
+  wecom:
+    enabled: false
+    webhook: "${WECOM_WEBHOOK}"
+
+  # 钉钉群机器人（安全设置选「加签」，secret 以 SEC 开头）
+  dingtalk:
+    enabled: false
+    webhook: "${DINGTALK_WEBHOOK}"
+    secret: "${DINGTALK_SECRET}"
+
+  # Server酱：把消息推到微信服务号（个人微信接收）
+  serverchan:
+    enabled: false
+    sendkey: "${SERVERCHAN_SENDKEY}"
+
+  # 通用 Webhook：POST JSON {title, text}，可接自建服务或 n8n
+  webhook:
+    enabled: false
+    url: "${GENERIC_WEBHOOK}"
+    token: ""

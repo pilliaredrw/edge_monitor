@@ -1,40 +1,106 @@
-import psutil
+"""节点采集核心：把 psutil 的原始数据整理成稳定、可读的 JSON 结构。
+
+字段约定（聚合端与前端都依赖这个结构，改动需同步）：
+
+``cpu``      usage_percent / cores / load1 / load5 / load15
+``memory``   total_gb / available_gb / used_gb / usage_percent
+``disk``     [{mountpoint, fstype, total_gb, used_gb, usage_percent}]
+``system``   hostname / platform / boot_time / uptime_seconds
+"""
+
+from __future__ import annotations
+
+import platform
+import socket
 import time
+from typing import Any
 
-def get_memory_info():
-    # 读取 /proc/meminfo 模拟  'free' 命令
-    # virtual_memory() 返回一个对象，包含了内存的各种状态
+import psutil
+
+GIB = 1024 ** 3
+_FAKE_FS = {"tmpfs", "devtmpfs", "squashfs", "ramfs", "proc", "sysfs"}
+
+
+def _gb(value: float) -> float:
+    return round(value / GIB, 2)
+
+
+def get_memory_info() -> dict[str, Any]:
     mem = psutil.virtual_memory()
-    # 转换为GB
-    total_gb = mem.total / (1024 ** 3)
-    available_gb = mem.available / (1024 ** 3)
-
-    # mem.percent 实际上就是 (total - available) / total 的计算结果
-    return { 
-        "total_gb": round(total_gb, 2),
-        "available_gb": round(available_gb, 2),
-        "usage_percent": mem.percent
-    }
-
-def get_cpu_info():
-    # 读取 /proc/stat 模拟 Linux 'top' 命令中的 CPU 负载
-    cpu_usage = psutil.cpu_percent(interval=1) # interval=1 阻塞程序1秒钟，计算这1秒内 CPU 时间片的变化
-    # 获取 CPU 核心数，对应 /proc/cpuinfo
-    cpu_count = psutil.cpu_count(logical=True)
-    
     return {
-        "cpu_usage_percent": cpu_usage,
-        "cpu_cores": cpu_count
+        "total_gb": _gb(mem.total),
+        "available_gb": _gb(mem.available),
+        "used_gb": _gb(mem.total - mem.available),
+        "usage_percent": float(mem.percent),
     }
 
-def printInfo(mem_info, cpu_info):
-    print(f"[内存] 总量: {mem_info['total_gb']} GB, 可用: {mem_info['available_gb']} GB, 使用率: {mem_info['usage_percent']}%")
-    print(f"[CPU] 核心数: {cpu_info['cpu_cores']}, 当前负载: {cpu_info['cpu_usage_percent']}%")
 
-# test
-if __name__ == "__main__":
-    print("=== 开始采集系统数据 ===")
+def get_cpu_info() -> dict[str, Any]:
+    # interval=0.2 采样：兼顾准确度与响应速度（阻塞 200ms，对 5s 轮询可接受）
+    usage = float(psutil.cpu_percent(interval=0.2))
+    load: dict[str, float | None] = {"load1": None, "load5": None, "load15": None}
+    try:
+        load1, load5, load15 = psutil.getloadavg()
+        load.update({"load1": round(load1, 2), "load5": round(load5, 2), "load15": round(load15, 2)})
+    except (AttributeError, OSError):  # pragma: no cover - 个别平台不支持
+        pass
+    return {
+        "usage_percent": round(usage, 1),
+        # 兼容旧前端/旧接口命名
+        "cpu_usage_percent": round(usage, 1),
+        "cores": psutil.cpu_count(logical=True),
+        "cpu_cores": psutil.cpu_count(logical=True),
+        **load,
+    }
 
-    mem_data = get_memory_info()
-    cpu_data = get_cpu_info()
-    printInfo(mem_data, cpu_data)
+
+def get_disk_info() -> list[dict[str, Any]]:
+    disks: list[dict[str, Any]] = []
+    for part in psutil.disk_partitions(all=False):
+        if part.fstype in _FAKE_FS:
+            continue
+        try:
+            usage = psutil.disk_usage(part.mountpoint)
+        except (PermissionError, OSError):
+            # Windows 上空的读卡器/光驱会抛错，跳过即可
+            continue
+        if usage.total <= 0:
+            continue
+        disks.append(
+            {
+                "mountpoint": part.mountpoint,
+                "fstype": part.fstype,
+                "total_gb": _gb(usage.total),
+                "used_gb": _gb(usage.used),
+                "usage_percent": float(usage.percent),
+            }
+        )
+    return disks
+
+
+def get_system_info() -> dict[str, Any]:
+    boot = psutil.boot_time()
+    return {
+        "hostname": socket.gethostname(),
+        "platform": platform.platform(),
+        "boot_time": int(boot),
+        "uptime_seconds": int(time.time() - boot),
+    }
+
+
+def collect() -> dict[str, Any]:
+    """一次性采集全部指标。"""
+
+    return {
+        "timestamp": int(time.time()),
+        "cpu": get_cpu_info(),
+        "memory": get_memory_info(),
+        "disk": get_disk_info(),
+        "system": get_system_info(),
+    }
+
+
+if __name__ == "__main__":  # pragma: no cover - 手工调试入口
+    import json
+
+    print(json.dumps(collect(), ensure_ascii=False, indent=2))

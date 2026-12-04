@@ -4,6 +4,7 @@ __pycache__/
 venv/
 .venv/
 edge_monitor/
+.pytest_cache/
 # node
 node_modules/
 dist/
@@ -11,18 +12,18 @@ build/
 # logs
 logs/
 *.log
-# dotenv
+# dotenv / secrets
 .env
 .env.local
 .env.*.local
+# 真实配置（含节点地址/密钥引用），只在服务器或本地存在
+config.yaml
 config.json
+# vcs artifacts
+*.bundle
 # OS
 .DS_Store
 Thumbs.db
 # IDE
 .vscode/
-# vue
-dist/
-
-# sono
 NOTE.md

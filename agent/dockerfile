@@ -1,12 +1,19 @@
 FROM python:3.11-slim
-# 基础镜像。指定使用 Python 3.11 的精简版
-WORKDIR /app
-COPY ./requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-COPY ./ .
 
-# 跑服务相关
-RUN useradd -m monitor_user
+# 说明：镜像以仓库根目录为构建上下文（docker build -f agent/dockerfile .）。
+# 这样 agent.monitor 才能作为包被导入，避免历史上 "monitor:app" 导入失败的 bug。
+WORKDIR /app
+
+COPY agent/requirements.txt ./agent/requirements.txt
+RUN pip install --no-cache-dir -r agent/requirements.txt
+
+COPY agent/ ./agent/
+RUN useradd -m monitor_user && chown -R monitor_user:monitor_user /app
 USER monitor_user
+
 EXPOSE 8000
-CMD ["uvicorn", "monitor:app", "--host", "0.0.0.0", "--port", "8000"]
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s \
+  CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/', timeout=2).status == 200 else 1)"
+
+CMD ["uvicorn", "agent.monitor:app", "--host", "0.0.0.0", "--port", "8000"]
