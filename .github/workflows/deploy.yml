@@ -74,8 +74,9 @@ jobs:
             docker rm edge-aggregator-run || true
             ENV_FILE=""
             if [ -f .env ]; then ENV_FILE="--env-file .env"; fi
+            # 只监听回环，外网由 Nginx 8080 反代 /api（deploy/nginx.edge-monitor.conf）
             docker run -d --name edge-aggregator-run --restart unless-stopped \
-              -p 9000:9000 \
+              -p 127.0.0.1:9000:9000 \
               -e AGENT_TOKEN="${{ secrets.AGENT_TOKEN }}" \
               $ENV_FILE \
               -v /opt/edge_manager/config.yaml:/app/config.yaml \

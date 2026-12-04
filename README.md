@@ -147,6 +147,9 @@ alerts:
 
 仓库自带 GitHub Actions：`push main` → 跑测试 → 构建前端 → scp 到服务器 → 重建聚合端容器。
 
+> 想先搭一台免备案的演示机？见 [docs/DEPLOY-DEMO.md](docs/DEPLOY-DEMO.md)（阿里云轻量香港
+> 2 核 2G，`deploy/setup.sh` 一键装 Docker + Nginx，浏览器直接访问 `http://<IP>:8080`）。
+
 需要在仓库 Secrets 中配置：
 
 | Secret | 说明 |
@@ -182,7 +185,9 @@ dash/backend/          聚合端：并发拉取、告警引擎、通知分发
   └─ dash.py           HTTP 路由 + 后台巡检任务
 dash/frontend/         Vue3 + Vite + Tailwind 仪表盘
 tests/                 pytest 单元测试（告警引擎 / 加签 / 配置）
+deploy/                演示机初始化脚本（setup.sh）与 Nginx 站点配置
 docs/DESIGN.md         设计文档（目标、取舍、路线图）
+docs/DEPLOY-DEMO.md    演示机购买与部署手册
 SECURITY.md            安全说明与历史去敏记录
 ```
 

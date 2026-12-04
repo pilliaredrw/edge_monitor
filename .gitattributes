@@ -1,0 +1,5 @@
+# 统一文本换行：Windows 检出也不要把脚本/配置变成 CRLF，否则 Linux 上会 bad interpreter / 解析异常
+deploy/* text eol=lf
+*.sh text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
